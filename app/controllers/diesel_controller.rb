@@ -2,13 +2,13 @@ class DieselController < ApplicationController
   skip_before_action :verify_authenticity_token, only: [:create_server, :update_server, :delete_server, :get_server, :get_message]
   skip_before_action :login_required
   before_action :verify_password
-  before_action :load_legacy_organization
+  before_action :load_legacy_organization, only: :create_server
   before_action :load_legacy_server, except: :create_server
 
   def create_server
     return head :not_found if LocalMailBinding.exists?(domain: domain_params[:name].to_s.strip.downcase)
 
-    @server = @org.servers.build(server_params)
+    @server = @org.servers.build(server_params.except(:id))
     @server.privacy_mode = false
     @server.log_smtp_data = false
     @server.allow_sender = true
@@ -16,7 +16,7 @@ class DieselController < ApplicationController
     @server.spam_failure_threshold = 20.0
     if @server.save
       @domain = @server.domains.build(
-        domain_params.merge(
+        domain_params.except(:id).merge(
           verification_method: "DNS",
           verified_at: Time.now
         )
@@ -73,23 +73,15 @@ class DieselController < ApplicationController
   end
 
   def update_server
-    head :no_content
+    get_server
   end
 
   def delete_server
     @server.destroy
   end
-  
+
   def get_server
-    if @server.domains.exists?(id: domain_params[:id])
-      render json: @server.as_json(include: [:domains, :credentials, :webhooks, :smtp_endpoints, :routes])
-      # if @domain.verified?
-      # else
-      #   render json: { error: "Failed to verify domain. Please check your DNS records." }, status: :unprocessable_entity, status: 422
-      # end
-    else
-      render json: { error: "Server doesn't exist. Please check the domain name and try again." }, status: :not_found
-    end
+    render json: @server.as_json(include: [:domains, :credentials, :webhooks, :smtp_endpoints, :routes])
   end
 
   def get_message
@@ -128,8 +120,17 @@ class DieselController < ApplicationController
   end
 
   def load_legacy_server
-    bound_ids = LocalMailBinding.where.not(server_id: nil).select(:server_id)
-    @server = @org.servers.where.not(id: bound_ids).find_by(id: server_params[:id])
+    # Diesel creates legacy servers with the account UUID as their permalink.
+    # Existing servers can move organizations, but inventory resources are private.
+    account_id = server_params[:permalink].to_s
+    return head :not_found unless /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/.match?(account_id)
+
+    bound_servers = LocalMailBinding.where.not(server_id: nil).select(:server_id)
+    bound_organizations = LocalMailBinding.where.not(organization_id: nil).select(:organization_id)
+    @server = Server.joins(:domains)
+                    .where.not(id: bound_servers)
+                    .where.not(organization_id: bound_organizations)
+                    .find_by(id: server_params[:id], permalink: account_id, domains: { id: domain_params[:id] })
     head :not_found unless @server
   end
 

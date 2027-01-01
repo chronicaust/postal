@@ -3,8 +3,8 @@
 require "rails_helper"
 
 RSpec.describe DieselController, type: :controller do
-  let!(:legacy) { create(:server) }
-  let!(:dedicated) { create(:server) }
+  let!(:legacy) { create(:server, permalink: SecureRandom.uuid) }
+  let!(:dedicated) { create(:server, permalink: SecureRandom.uuid) }
   let!(:binding_record) do
     LocalMailBinding.create!(tenant: SecureRandom.uuid, domain: "mail.example.test",
                              organization_id: dedicated.organization_id, server_id: dedicated.id)
@@ -14,11 +14,16 @@ RSpec.describe DieselController, type: :controller do
     allow(controller).to receive(:verify_password).and_return(true)
   end
 
-  it "denies legacy callers access to dedicated messages, credentials and server mutations" do
-    ids = { server: { id: dedicated.id } }
+  def identifiers(server)
+    domain = create(:domain, owner: server)
+    { server: { id: server.id, permalink: server.permalink }, domain: { id: domain.id } }
+  end
+
+  it "denies legacy callers dedicated messages, credentials and server mutations" do
+    ids = identifiers(dedicated)
     post :get_message, params: ids.merge(message: { id: 1 })
     expect(response).to have_http_status(:not_found)
-    get :get_server, params: ids.merge(domain: { id: 1 })
+    get :get_server, params: ids
     expect(response).to have_http_status(:not_found)
     patch :update_server, params: ids
     expect(response).to have_http_status(:not_found)
@@ -27,16 +32,26 @@ RSpec.describe DieselController, type: :controller do
     expect(dedicated.reload.deleted_at).to be_nil
   end
 
-  it "rejects a bound server even within the legacy organization" do
+  it "rejects both a moved bound server and an unbound server in a dedicated organization" do
     dedicated.update_column(:organization_id, legacy.organization_id)
-    post :get_message, params: { server: { id: dedicated.id }, message: { id: 1 } }
+    get :get_server, params: identifiers(dedicated)
+    expect(response).to have_http_status(:not_found)
+    legacy.update_column(:organization_id, binding_record.organization_id)
+    get :get_server, params: identifiers(legacy)
     expect(response).to have_http_status(:not_found)
   end
 
-  it "keeps legacy servers accessible while a binding is incomplete" do
+  it "matches the account and domain for legacy servers outside the first organization" do
     binding_record.update!(server_id: nil)
-    patch :update_server, params: { server: { id: legacy.id } }
-    expect(response).to have_http_status(:no_content)
+    server = create(:server, permalink: SecureRandom.uuid)
+    ids = identifiers(server)
+    patch :update_server, params: ids
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch("permalink")).to eq(server.permalink)
+    get :get_server, params: ids.deep_merge(server: { permalink: legacy.permalink })
+    expect(response).to have_http_status(:not_found)
+    get :get_server, params: ids.merge(domain: identifiers(legacy)[:domain])
+    expect(response).to have_http_status(:not_found)
   end
 
   it "blocks creation for a bound domain or a dedicated first organization" do
