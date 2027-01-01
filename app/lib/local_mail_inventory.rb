@@ -25,7 +25,7 @@ class LocalMailInventory
     binding = LocalMailBinding.transaction do
       record = LocalMailBinding.find_or_create_by!(tenant: @tenant, domain: @domain)
       record.lock!
-      raise Conflict if Domain.where(name: @domain).where.not(id: record.domain_id).exists?
+      raise Conflict if Domain.verified.where(name: @domain).where.not(id: record.domain_id).exists?
 
       server_for(record)
       record
@@ -33,7 +33,7 @@ class LocalMailInventory
     # Commit server identity before DNS work. Server creation also provisions
     # its message database and must not repeat on a failed DNS check.
     binding.with_lock do
-      raise Conflict if Domain.where(name: @domain).where.not(id: binding.domain_id).exists?
+      raise Conflict if Domain.verified.where(name: @domain).where.not(id: binding.domain_id).exists?
       server = server_for(binding)
       domain = if binding.domain_id
                  server.domains.find(binding.domain_id)
