@@ -64,12 +64,19 @@ class LocalMailInventory
 
   private
 
+  def create_organization(slug)
+    owner = User.find(@owner_id)
+    organization = Organization.create!(owner: owner, name: slug, permalink: slug)
+    organization.organization_users.create!(user: owner, admin: true, all_servers: true)
+    organization
+  end
+
   def server_for(binding)
     slug = "diesel-#{@tenant}"
     organization = if binding.organization_id
                      Organization.present.find(binding.organization_id)
                    else
-                     Organization.create!(owner: User.find(@owner_id), name: slug, permalink: slug)
+                     create_organization(slug)
                    end
     raise Conflict if organization.owner_id != @owner_id || organization.suspended?
     server = if binding.server_id
