@@ -53,3 +53,37 @@ class LocalRoutingTest < Minitest::Test
     assert_equal "primary", sender.start
   end
 end
+
+require "net/smtp"
+require "logger"
+require_relative "../app/senders/send_result"
+
+class LocalRejectionTest < Minitest::Test
+  class RejectingEndpoint
+    attr_reader :recipients
+
+    def send_message(_bytes, _sender, recipients)
+      @recipients = recipients
+      raise Net::SMTPFatalError.new(Net::SMTP::Response.parse("550 5.1.1 unknown recipient\r\n"))
+    end
+
+    def reset_smtp_session
+    end
+
+    def smtp_client
+      nil
+    end
+  end
+
+  def test_permanent_recipient_rejection_is_never_forwarded
+    sender = LocalRoutingTest::Sender.new("tenant.test", direct: true)
+    endpoint = RejectingEndpoint.new
+    sender.instance_variable_set(:@current_endpoint, endpoint)
+    sender.instance_variable_set(:@logger, Logger.new(nil))
+    result = sender.send(:send_message_to_smtp_client, "fixture", "sender@example.test", "unknown@tenant.test")
+    assert_equal ["unknown@tenant.test"], endpoint.recipients
+    assert_equal "HardFail", result.type
+    refute result.retry
+    assert_nil sender.attempt
+  end
+end
