@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 2027_01_01_090000) do
+ActiveRecord::Schema[7.0].define(version: 2027_01_01_091000) do
   create_table "additional_route_endpoints", id: :integer, charset: "utf8mb4", collation: "utf8mb4_uca1400_ai_ci", force: :cascade do |t|
     t.integer "route_id"
     t.string "endpoint_type"
@@ -164,6 +164,17 @@ ActiveRecord::Schema[7.0].define(version: 2027_01_01_090000) do
     t.boolean "admin", default: false
     t.boolean "all_servers", default: true
     t.string "user_type"
+  end
+
+  create_table "local_mail_bindings", charset: "utf8mb4", collation: "utf8mb4_uca1400_ai_ci", force: :cascade do |t|
+    t.string "tenant", null: false
+    t.string "domain", null: false
+    t.integer "organization_id"
+    t.integer "server_id"
+    t.integer "domain_id"
+    t.integer "smtp_endpoint_id"
+    t.index ["domain"], name: "index_local_mail_bindings_on_domain", unique: true
+    t.index ["tenant"], name: "index_local_mail_bindings_on_tenant", unique: true
   end
 
   create_table "organizations", id: :integer, charset: "utf8mb4", collation: "utf8mb4_uca1400_ai_ci", force: :cascade do |t|
