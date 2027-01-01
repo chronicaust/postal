@@ -54,6 +54,20 @@ RSpec.describe DieselController, type: :controller do
     expect(response).to have_http_status(:not_found)
   end
 
+  it "accepts legacy ID-only updates but never returns credentials for them" do
+    patch :update_server, params: { server: { id: legacy.id } }
+    expect(response).to have_http_status(:no_content)
+    patch :update_server, params: { server: { id: dedicated.id } }
+    expect(response).to have_http_status(:not_found)
+  end
+
+  it "permits cleanup after the last domain has been removed" do
+    expect(legacy.domains).to be_empty
+    allow_any_instance_of(Server).to receive(:destroy).and_return(true)
+    delete :delete_server, params: { server: { id: legacy.id, permalink: legacy.permalink }, domain: { id: 123 } }
+    expect(response).to have_http_status(:no_content)
+  end
+
   it "blocks creation for a bound domain or a dedicated first organization" do
     post :create_server, params: { domain: { name: "MAIL.EXAMPLE.TEST" } }
     expect(response).to have_http_status(:not_found)

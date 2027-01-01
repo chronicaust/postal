@@ -73,6 +73,8 @@ class DieselController < ApplicationController
   end
 
   def update_server
+    return head :no_content unless server_params[:permalink].present? && params.dig(:domain, :id).present?
+
     get_server
   end
 
@@ -81,6 +83,8 @@ class DieselController < ApplicationController
   end
 
   def get_server
+    return head :not_found unless @server.domains.exists?(id: domain_params[:id])
+
     render json: @server.as_json(include: [:domains, :credentials, :webhooks, :smtp_endpoints, :routes])
   end
 
@@ -122,16 +126,24 @@ class DieselController < ApplicationController
   def load_legacy_server
     # Diesel creates legacy servers with the account UUID as their permalink.
     # Existing servers can move organizations, but inventory resources are private.
-    account_id = server_params[:permalink].to_s
-    return head :not_found unless /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/.match?(account_id)
-
     bound_servers = LocalMailBinding.where.not(server_id: nil).select(:server_id)
     bound_organizations = LocalMailBinding.where.not(organization_id: nil).select(:organization_id)
-    @server = Server.joins(:domains)
-                    .where.not(id: bound_servers)
+    @server = Server.where.not(id: bound_servers)
                     .where.not(organization_id: bound_organizations)
-                    .find_by(id: server_params[:id], permalink: account_id, domains: { id: domain_params[:id] })
-    head :not_found unless @server
+                    .find_by(id: server_params[:id])
+    return head :not_found unless @server
+    return head :not_found unless /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/.match?(@server.permalink)
+
+    # Older Diesel versions supplied only a server ID for message access and
+    # cleanup. Check the account identifier whenever the client provides it.
+    if server_params.key?(:permalink) && server_params[:permalink] != @server.permalink
+      return head :not_found
+    end
+
+    domain_id = params.dig(:domain, :id)
+    if domain_id.present? && @server.domains.exists? && !@server.domains.exists?(id: domain_id)
+      head :not_found
+    end
   end
 
   def message_params
