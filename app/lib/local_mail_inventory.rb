@@ -17,7 +17,11 @@ class LocalMailInventory
     raise Conflict unless @names.all? { |name| /\A(?=.{1,64}\z)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\z/.match?(name) }
   end
 
-  def reconcile
+  def reconcile(dns: Postal::Config.dns)
+    # SMTP consumes these names before ordinary route lookup.
+    reserved = [dns.return_path_domain, dns.route_domain].map { |name| name.to_s.downcase }
+    raise Conflict if reserved.include?(@domain) || @domain.start_with?("#{dns.custom_return_path_prefix.to_s.downcase}.")
+
     binding = LocalMailBinding.transaction do
       record = LocalMailBinding.find_or_create_by!(tenant: @tenant, domain: @domain)
       record.lock!
