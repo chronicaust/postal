@@ -158,12 +158,27 @@ module MessageDequeuer
     end
 
     def send_message_to_sender
+      message = queued_message.message
+      endpoint = message.endpoint
+      # Check recipient policy before reusing a batch-wide connection failure.
+      if endpoint.is_a?(SMTPEndpoint)
+        options = endpoint.delivery_options(route, message.rcpt_to)
+        unless options
+          @result = SendResult.new do |result|
+            result.type = "HardFail"
+            result.suppress_bounce = true
+            result.details = "Recipient is not approved for this direct SMTP route."
+          end
+          return
+        end
+      end
+
       @result = @state.send_result
       return if @result
 
-      case queued_message.message.endpoint
+      case endpoint
       when SMTPEndpoint
-        sender = @state.sender_for(SMTPSender, queued_message.message.recipient_domain, nil, servers: [queued_message.message.endpoint.to_smtp_client_server])
+        sender = @state.sender_for(SMTPSender, message.recipient_domain, nil, **options)
       when HTTPEndpoint
         sender = @state.sender_for(HTTPSender, queued_message.message.endpoint)
       when AddressEndpoint
