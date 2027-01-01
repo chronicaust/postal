@@ -43,6 +43,7 @@ class Route < ApplicationRecord
   validate :validate_domain_belongs_to_server
   validate :validate_endpoint_belongs_to_server
   validate :validate_name_uniqueness
+  validate :validate_direct_route
   validate :validate_return_path_route_endpoints
   validate :validate_no_additional_routes_on_non_endpoint_route
 
@@ -192,6 +193,17 @@ class Route < ApplicationRecord
     return unless endpoint && endpoint&.server != server
 
     errors.add :endpoint, :invalid
+  end
+
+  def validate_direct_route
+    return unless wildcard? && mode == "Endpoint"
+
+    if endpoint.is_a?(SMTPEndpoint) && endpoint.direct_local?
+      errors.add :endpoint, "requires an exact recipient for direct delivery"
+    end
+    if additional_route_endpoints_array.any? { |item| item.start_with?("SMTPEndpoint#", "AddressEndpoint#") }
+      errors.add :base, "SMTP or address endpoints are not permitted as additional endpoints on wildcard routes"
+    end
   end
 
   def validate_name_uniqueness

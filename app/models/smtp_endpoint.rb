@@ -37,10 +37,16 @@ class SMTPEndpoint < ApplicationRecord
     end
   end
 
+  validate :validate_direct_routes
+
   validates :name, presence: true
   validates :hostname, presence: true, format: /\A[a-z0-9.-]*\z/
   validates :ssl_mode, inclusion: { in: SSL_MODES }
   validates :port, numericality: { only_integer: true, allow_blank: true }
+
+  def direct_local?
+    routing_strategy == "direct" && SMTPClient::Server.local_target?(hostname, port)
+  end
 
   def description
     "#{name} (#{hostname})"
@@ -69,6 +75,16 @@ class SMTPEndpoint < ApplicationRecord
 
   def to_smtp_client_server
     SMTPClient::Server.new(hostname, port: port || 25, ssl_mode: ssl_mode)
+  end
+
+  private
+
+  def validate_direct_routes
+    return unless persisted? && direct_local?
+
+    if routes.where(name: "*").exists? || additional_route_endpoints.joins(:route).where(routes: { name: "*" }).exists?
+      errors.add :routing_strategy, "requires removing catch-all routes before switching to direct delivery"
+    end
   end
 
 end
