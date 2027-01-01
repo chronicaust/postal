@@ -2,9 +2,12 @@ class DieselController < ApplicationController
   skip_before_action :verify_authenticity_token, only: [:create_server, :update_server, :delete_server, :get_server, :get_message]
   skip_before_action :login_required
   before_action :verify_password
+  before_action :load_legacy_organization
+  before_action :load_legacy_server, except: :create_server
 
   def create_server
-    @org = Organization.first
+    return head :not_found if LocalMailBinding.exists?(domain: domain_params[:name].to_s.strip.downcase)
+
     @server = @org.servers.build(server_params)
     @server.privacy_mode = false
     @server.log_smtp_data = false
@@ -70,18 +73,15 @@ class DieselController < ApplicationController
   end
 
   def update_server
-    @server = Server.find(params[:server][:id])
+    head :no_content
   end
 
   def delete_server
-    @server = Server.find(params[:server][:id])
-    @server&.destroy
+    @server.destroy
   end
   
   def get_server
-    @server = Server.joins(:domains).find_by("servers.id": params[:server][:id], "domains.id": params[:domain][:id])
-    if @server.present?
-      @domain = @server.domains.first
+    if @server.domains.exists?(id: domain_params[:id])
       render json: @server.as_json(include: [:domains, :credentials, :webhooks, :smtp_endpoints, :routes])
       # if @domain.verified?
       # else
@@ -93,7 +93,6 @@ class DieselController < ApplicationController
   end
 
   def get_message
-    @server = Server.find_by("servers.id": server_params[:id])
     msg = @server.message_db.message(message_params[:id].to_i)
     hsh = {}
     hsh[:message_id] = msg.message_id
@@ -117,6 +116,21 @@ class DieselController < ApplicationController
     hsh[:headers] = msg.headers
     hsh[:hkeys] = msg.headers.keys
     render json: hsh.as_json
+  end
+
+  private
+
+  # Legacy creation has always used the first organization. Never fall through
+  # to a different tenant if that organization belongs to local provisioning.
+  def load_legacy_organization
+    @org = Organization.first
+    head :not_found if @org.nil? || LocalMailBinding.exists?(organization_id: @org.id)
+  end
+
+  def load_legacy_server
+    bound_ids = LocalMailBinding.where.not(server_id: nil).select(:server_id)
+    @server = @org.servers.where.not(id: bound_ids).find_by(id: server_params[:id])
+    head :not_found unless @server
   end
 
   def message_params
