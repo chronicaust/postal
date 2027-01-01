@@ -61,7 +61,9 @@ class SMTPEndpoint < ApplicationRecord
     allowed = routing_strategy == "direct" && route.server_id == server_id &&
               route.name != "*" && route.description.casecmp?(recipient) &&
               ENV.fetch("POSTAL_LOCAL_ROUTES", "").split(",").include?("#{uuid}=#{recipient.downcase}")
-    { direct: true, servers: allowed ? [to_smtp_client_server] : [] }
+    return unless allowed
+
+    { direct: true, servers: [to_smtp_client_server] }
   end
 
   def to_smtp_client_server

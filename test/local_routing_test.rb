@@ -87,3 +87,59 @@ class LocalRejectionTest < Minitest::Test
     assert_nil sender.attempt
   end
 end
+
+require_relative "../app/lib/message_dequeuer/base"
+require_relative "../app/lib/message_dequeuer/state"
+require_relative "../app/lib/message_dequeuer/incoming_message_processor"
+
+class LocalBatchTest < Minitest::Test
+  Message = Struct.new(:endpoint, :recipient_domain, :rcpt_to)
+  QueueEntry = Struct.new(:message)
+
+  def setup
+    @state = MessageDequeuer::State.new
+    @sent = []
+    sent = @sent
+    sender = Object.new
+    sender.define_singleton_method(:send_message) do |message|
+      sent << message.rcpt_to
+      SendResult.new { |result| result.type = "Sent" }
+    end
+    @state.define_singleton_method(:sender_for) { |*| sender }
+    @endpoint = Class.new do
+      def delivery_options(_route, recipient)
+        { direct: true } if recipient == "dispatch@tenant.test"
+      end
+    end
+    MessageDequeuer.const_set(:SMTPEndpoint, @endpoint)
+  end
+
+  def teardown
+    MessageDequeuer.send(:remove_const, :SMTPEndpoint)
+  end
+
+  def deliver(recipient)
+    entry = QueueEntry.new(Message.new(@endpoint.new, "tenant.test", recipient))
+    processor = MessageDequeuer::IncomingMessageProcessor.new(entry, logger: Logger.new(nil), state: @state)
+    processor.send(:send_message_to_sender)
+    processor.instance_variable_get(:@result)
+  end
+
+  def test_tag_rejection_does_not_block_approved_recipient
+    rejection = deliver("dispatch+tag@tenant.test")
+    assert_equal "HardFail", rejection.type
+    refute rejection.retry
+    refute rejection.connect_error
+    assert_nil @state.send_result
+    assert_equal "Sent", deliver("dispatch@tenant.test").type
+    assert_equal ["dispatch@tenant.test"], @sent
+  end
+
+  def test_cached_outage_only_applies_to_approved_recipients
+    outage = SendResult.new { |result| result.retry = true }
+    @state.send_result = outage
+    assert_equal "HardFail", deliver("dispatch+tag@tenant.test").type
+    assert_same outage, deliver("dispatch@tenant.test")
+    assert_empty @sent
+  end
+end
