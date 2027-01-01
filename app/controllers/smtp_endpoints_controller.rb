@@ -6,6 +6,8 @@ class SMTPEndpointsController < ApplicationController
   before_action { @server = organization.servers.present.find_by_permalink!(params[:server_id]) }
   before_action { params[:id] && @smtp_endpoint = @server.smtp_endpoints.find_by_uuid!(params[:id]) }
 
+  before_action :admin_required, only: [:update, :destroy], if: -> { @smtp_endpoint.routing_strategy == "direct" }
+
   def index
     @smtp_endpoints = @server.smtp_endpoints.order(:name).to_a
   end
@@ -40,7 +42,9 @@ class SMTPEndpointsController < ApplicationController
   private
 
   def safe_params
-    params.require(:smtp_endpoint).permit(:name, :hostname, :port, :ssl_mode)
+    fields = [:name, :hostname, :port, :ssl_mode]
+    fields << :routing_strategy if current_user.admin?
+    params.require(:smtp_endpoint).permit(*fields)
   end
 
 end

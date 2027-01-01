@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 2024_03_11_205229) do
+ActiveRecord::Schema[7.0].define(version: 2027_01_01_090000) do
   create_table "additional_route_endpoints", id: :integer, charset: "utf8mb4", collation: "utf8mb4_uca1400_ai_ci", force: :cascade do |t|
     t.integer "route_id"
     t.string "endpoint_type"
@@ -269,6 +269,7 @@ ActiveRecord::Schema[7.0].define(version: 2024_03_11_205229) do
     t.datetime "last_used_at"
     t.datetime "created_at"
     t.datetime "updated_at"
+    t.string "routing_strategy", default: "mx_first", null: false
   end
 
   create_table "statistics", id: :integer, charset: "utf8mb4", collation: "utf8mb4_uca1400_ai_ci", force: :cascade do |t|

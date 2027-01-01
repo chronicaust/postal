@@ -1,11 +1,23 @@
 # frozen_string_literal: true
 
+require "ipaddr"
+
 module SMTPClient
   class Server
 
     attr_reader :hostname
     attr_reader :port
     attr_accessor :ssl_mode
+
+    def self.local_target?(hostname, port)
+      hostname == "127.0.0.1" && port == 2526
+    end
+
+    def direct_endpoints
+      return [] unless self.class.local_target?(hostname, port)
+
+      [Endpoint.new(self, hostname)]
+    end
 
     def initialize(hostname, port: 25, ssl_mode: SSLModes::AUTO)
       @hostname = hostname
@@ -18,6 +30,9 @@ module SMTPClient
     #
     # @return [Array<SMTPClient::Endpoint>]
     def endpoints
+      # Literal addresses are never DNS names or a general-purpose relay.
+      return [] if hostname.match?(/\A[0-9.]+\z/) || hostname.include?(":")
+
       ips = []
 
       DNSResolver.local.aaaa(@hostname).each do |ip|
@@ -28,7 +43,10 @@ module SMTPClient
         ips << Endpoint.new(self, ip)
       end
 
-      ips
+      ips.reject do |endpoint|
+        ip = IPAddr.new(endpoint.ip_address).native
+        ip.loopback? || ip.to_i.zero? || ip.link_local?
+      end
     end
 
   end

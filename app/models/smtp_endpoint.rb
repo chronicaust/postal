@@ -30,6 +30,13 @@ class SMTPEndpoint < ApplicationRecord
 
   before_destroy :update_routes
 
+  validates :routing_strategy, inclusion: { in: %w[mx_first direct] }
+  validate do
+    if routing_strategy == "direct" && !SMTPClient::Server.local_target?(hostname, port)
+      errors.add(:hostname, "must be 127.0.0.1 on port 2526 for direct routing")
+    end
+  end
+
   validates :name, presence: true
   validates :hostname, presence: true, format: /\A[a-z0-9.-]*\z/
   validates :ssl_mode, inclusion: { in: SSL_MODES }
@@ -45,6 +52,16 @@ class SMTPEndpoint < ApplicationRecord
 
   def update_routes
     routes.each { |r| r.update(endpoint: nil, mode: "Reject") }
+  end
+
+  def delivery_options(route, recipient)
+    return { servers: [to_smtp_client_server] } if routing_strategy == "mx_first"
+
+    # An invalid direct route must stay offline even after configuration drift.
+    allowed = routing_strategy == "direct" && route.server_id == server_id &&
+              route.name != "*" && route.description.casecmp?(recipient) &&
+              ENV.fetch("POSTAL_LOCAL_ROUTES", "").split(",").include?("#{uuid}=#{recipient.downcase}")
+    { direct: true, servers: allowed ? [to_smtp_client_server] : [] }
   end
 
   def to_smtp_client_server
