@@ -43,6 +43,22 @@ class LocalRoutingTest < Minitest::Test
     assert_empty SMTPClient::Server.new("127.0.0.1").endpoints
   end
 
+  def test_other_ports_prefer_mx_even_with_a_stale_direct_setting
+    mx = Struct.new(:endpoints).new(["recipient-mx"])
+    [25, 465, 587, 2525, 2527].each do |port|
+      target = SMTPClient::Server.new("relay.example.test", port: port)
+      assert target.prefer_mx?("direct")
+      sender = Sender.new("example.test", servers: [target])
+      sender.available = true
+      sender.mx = [mx]
+      assert_equal "recipient-mx", sender.start
+    end
+
+    local = SMTPClient::Server.new("127.0.0.1", port: 2526)
+    assert local.prefer_mx?("mx_first")
+    refute local.prefer_mx?("direct")
+  end
+
   def test_primary_skip
     server = Struct.new(:endpoints)
     sender = Sender.new("example.test")

@@ -4,13 +4,18 @@ require "ipaddr"
 
 module SMTPClient
   class Server
+    LOCAL_POSTFIX_PORT = 2526
 
     attr_reader :hostname
     attr_reader :port
     attr_accessor :ssl_mode
 
     def self.local_target?(hostname, port)
-      hostname == "127.0.0.1" && port == 2526
+      hostname == "127.0.0.1" && port == LOCAL_POSTFIX_PORT
+    end
+
+    def prefer_mx?(routing_strategy)
+      port != LOCAL_POSTFIX_PORT || routing_strategy == "mx_first"
     end
 
     def direct_endpoints

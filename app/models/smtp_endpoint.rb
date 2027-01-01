@@ -55,15 +55,16 @@ class SMTPEndpoint < ApplicationRecord
   end
 
   def delivery_options(route, recipient)
-    return { servers: [to_smtp_client_server] } if routing_strategy == "mx_first"
+    target = to_smtp_client_server
+    return { servers: [target] } if target.prefer_mx?(routing_strategy)
 
-    # An invalid direct route must stay offline even after configuration drift.
+    # Only port 2526 can enter the direct route policy.
     allowed = routing_strategy == "direct" && route.server_id == server_id &&
               route.name != "*" && route.description.casecmp?(recipient) &&
               ENV.fetch("POSTAL_LOCAL_ROUTES", "").split(",").include?("#{uuid}=#{recipient.downcase}")
     return unless allowed
 
-    { direct: true, servers: [to_smtp_client_server] }
+    { direct: true, servers: [target] }
   end
 
   def to_smtp_client_server
