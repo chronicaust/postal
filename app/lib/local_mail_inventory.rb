@@ -92,7 +92,8 @@ class LocalMailInventory
   def reconcile_routes(server, domain, endpoint)
     domain.routes.each do |route|
       raise Conflict unless route.server == server && @names.include?(route.name) &&
-                            route.mode == "Endpoint" && route.endpoint == endpoint && route.additional_route_endpoints.empty?
+                            route.mode == "Endpoint" && route.endpoint == endpoint &&
+                            route.spam_mode == "Quarantine" && route.additional_route_endpoints.empty?
     end
     @names.each do |name|
       server.routes.find_or_create_by!(domain: domain, name: name) do |route|
