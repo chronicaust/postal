@@ -18,12 +18,13 @@ class LocalMailInventory
   end
 
   def reconcile
-    binding = LocalMailBinding.find_or_create_by!(tenant: @tenant, domain: @domain)
-    binding.with_lock do
-      matches = Domain.where(name: @domain)
-      raise Conflict if matches.where.not(id: binding.domain_id).exists?
+    binding = LocalMailBinding.transaction do
+      record = LocalMailBinding.find_or_create_by!(tenant: @tenant, domain: @domain)
+      record.lock!
+      raise Conflict if Domain.where(name: @domain).where.not(id: record.domain_id).exists?
 
-      server_for(binding)
+      server_for(record)
+      record
     end
     # Commit server identity before DNS work. Server creation also provisions
     # its message database and must not repeat on a failed DNS check.
