@@ -166,6 +166,7 @@ module MessageDequeuer
         unless options
           @result = SendResult.new do |result|
             result.type = "HardFail"
+            result.suppress_bounce = true
             result.details = "Recipient is not approved for this direct SMTP route."
           end
           return

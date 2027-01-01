@@ -130,6 +130,7 @@ class LocalBatchTest < Minitest::Test
     assert_equal "HardFail", rejection.type
     refute rejection.retry
     refute rejection.connect_error
+    assert rejection.suppress_bounce
     assert_nil @state.send_result
     assert_equal "Sent", deliver("dispatch@tenant.test").type
     assert_equal ["dispatch@tenant.test"], @sent
