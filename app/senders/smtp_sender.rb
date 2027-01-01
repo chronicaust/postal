@@ -7,7 +7,7 @@ class SMTPSender < BaseSender
   # @param domain [String] the domain to send mesages to
   # @param source_ip_address [IPAddress] the IP address to send messages from
   # @param log_id [String] an ID to use when logging requests
-  def initialize(domain, source_ip_address = nil, servers: nil, log_id: nil, rcpt_to: nil, skip_primary_mx: true)
+  def initialize(domain, source_ip_address = nil, servers: nil, log_id: nil, rcpt_to: nil, skip_primary_mx: true, direct: false)
     super()
     @domain = domain
     @source_ip_address = source_ip_address
@@ -16,6 +16,7 @@ class SMTPSender < BaseSender
 
     # An array of servers to forcefully send the message to
     @servers = servers
+    @direct = direct
     # Stores all connection errors which we have seen during this send sesssion.
     @connection_errors = []
     # Stores all endpoints that we have attempted to deliver mail to
@@ -24,12 +25,19 @@ class SMTPSender < BaseSender
     # this SMTP session.
     @log_id = log_id || SecureRandom.alphanumeric(8).upcase
   end
-=begin
+
   def start
-    servers = ((@skip_primary_mx && resolve_mx_records_for_domain.size > 1) ? resolve_mx_records_for_domain[1...] : resolve_mx_records_for_domain) || @servers || self.class.smtp_relays || []
-#servers = @servers || ((@skip_primary_mx && resolve_mx_records_for_domain.size > 1) ? resolve_mx_records_for_domain[1...] : resolve_mx_records_for_domain) || self.class.smtp_relays || []
+    if @direct
+      servers = Array(@servers)
+      return false unless servers.one?
+    else
+      servers = resolve_mx_records_for_domain || @servers || self.class.smtp_relays || []
+      servers = servers.drop(1) if @skip_primary_mx && servers.size > 1
+    end
+
     servers.each do |server|
-      server.endpoints.each do |endpoint|
+      candidates = @direct ? server.direct_endpoints : server.endpoints
+      candidates.each do |endpoint|
         result = connect_to_endpoint(endpoint)
         return endpoint if result
       end
@@ -37,29 +45,6 @@ class SMTPSender < BaseSender
 
     false
   end
-=end
-
-def start
-  local_servers = Array(@servers).select do |server|
-    server.hostname == "127.0.0.1" &&
-      server.port == 2526
-  end
-
-  if local_servers.any?
-    servers = local_servers
-  else
-    servers = ((@skip_primary_mx && resolve_mx_records_for_domain.size > 1) ? resolve_mx_records_for_domain[1...] : resolve_mx_records_for_domain) || @servers || self.class.smtp_relays || []
-  end
-
-  servers.each do |server|
-    server.endpoints.each do |endpoint|
-      result = connect_to_endpoint(endpoint)
-      return endpoint if result
-    end
-  end
-
-  false
-end
 
   def send_message(message)
     # If we don't have a current endpoint than we should raise an error.

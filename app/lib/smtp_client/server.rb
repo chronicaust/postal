@@ -1,11 +1,23 @@
 # frozen_string_literal: true
 
+require "ipaddr"
+
 module SMTPClient
   class Server
 
     attr_reader :hostname
     attr_reader :port
     attr_accessor :ssl_mode
+
+    def self.local_target?(hostname, port)
+      hostname == "127.0.0.1" && port == 2526
+    end
+
+    def direct_endpoints
+      return [] unless self.class.local_target?(hostname, port)
+
+      [Endpoint.new(self, hostname)]
+    end
 
     def initialize(hostname, port: 25, ssl_mode: SSLModes::AUTO)
       @hostname = hostname
@@ -17,23 +29,10 @@ module SMTPClient
     # IPv6 addresses will be returned first.
     #
     # @return [Array<SMTPClient::Endpoint>]
-
-def endpoints
-  if @hostname == "127.0.0.1" && @port == 2526
-    return [Endpoint.new(self, @hostname)]
-  end
-
-  ips = []
-  DNSResolver.local.aaaa(@hostname).each do |ip|
-    ips << Endpoint.new(self, ip)
-  end
-  DNSResolver.local.a(@hostname).each do |ip|
-    ips << Endpoint.new(self, ip)
-  end
-  ips
-end
-=begin
     def endpoints
+      # Literal addresses are never DNS names or a general-purpose relay.
+      return [] if hostname.match?(/\A[0-9.]+\z/) || hostname.include?(":")
+
       ips = []
 
       DNSResolver.local.aaaa(@hostname).each do |ip|
@@ -44,8 +43,11 @@ end
         ips << Endpoint.new(self, ip)
       end
 
-      ips
+      ips.reject do |endpoint|
+        ip = IPAddr.new(endpoint.ip_address).native
+        ip.loopback? || ip.to_i.zero? || ip.link_local?
+      end
     end
-=end
+
   end
 end
