@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.0].define(version: 2027_01_01_091000) do
+ActiveRecord::Schema[7.0].define(version: 2027_01_02_074000) do
   create_table "additional_route_endpoints", id: :integer, charset: "utf8mb4", collation: "utf8mb4_uca1400_ai_ci", force: :cascade do |t|
     t.integer "route_id"
     t.string "endpoint_type"
@@ -101,6 +101,16 @@ ActiveRecord::Schema[7.0].define(version: 2027_01_01_091000) do
     t.boolean "use_for_any"
     t.index ["server_id"], name: "index_domains_on_server_id"
     t.index ["uuid"], name: "index_domains_on_uuid", length: 8
+  end
+
+  create_table "hosted_recipients", charset: "utf8mb4", collation: "utf8mb4_uca1400_ai_ci", force: :cascade do |t|
+    t.string "address", null: false
+    t.string "tenant", null: false
+    t.string "mailbox", null: false
+    t.integer "route_id"
+    t.index ["address"], name: "index_hosted_recipients_on_address", unique: true
+    t.index ["mailbox"], name: "index_hosted_recipients_on_mailbox", unique: true
+    t.index ["route_id"], name: "index_hosted_recipients_on_route_id", unique: true
   end
 
   create_table "http_endpoints", id: :integer, charset: "utf8mb4", collation: "utf8mb4_uca1400_ai_ci", force: :cascade do |t|

@@ -67,7 +67,8 @@ class SMTPEndpoint < ApplicationRecord
     # Only port 2526 can enter the direct route policy.
     allowed = routing_strategy == "direct" && route.server_id == server_id &&
               route.name != "*" && route.description.casecmp?(recipient) &&
-              ENV.fetch("POSTAL_LOCAL_ROUTES", "").split(",").include?("#{uuid}=#{recipient.downcase}")
+              (ENV.fetch("POSTAL_LOCAL_ROUTES", "").split(",").include?("#{uuid}=#{recipient.downcase}") ||
+               HostedRecipient.allowed?(self, route, recipient))
     return unless allowed
 
     { direct: true, servers: [target] }
