@@ -70,6 +70,16 @@ class HostedRecipient < ApplicationRecord
   end
 
   def self.allowed?(endpoint, route, recipient)
+    domain = route.domain
+    if domain.name != DOMAIN
+      return false unless endpoint.direct_local? && exact_route?(endpoint, route) && route.persisted? &&
+                          domain.verified? && domain.incoming? && !domain.use_for_any? && domain.owner == endpoint.server
+
+      binding = LocalMailBinding.find_by(managed: true, domain: domain.name, domain_id: domain.id,
+                                         smtp_endpoint_id: endpoint.id, server_id: endpoint.server_id)
+      return binding && exists?(tenant: binding.tenant, address: recipient.downcase, route_id: route.id)
+    end
+
     endpoint.direct_local? && endpoint.uuid.present? && endpoint.uuid == ENV["DIESEL_MAIL_ENDPOINT"].to_s.downcase &&
       exact_route?(endpoint, route) && owns_domain?(endpoint, route.domain) && route.id.present? &&
       exists?(address: recipient.downcase, route_id: route.id)

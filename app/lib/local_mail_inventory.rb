@@ -5,7 +5,8 @@
 class LocalMailInventory
   class Conflict < StandardError; end
 
-  def initialize(manifest)
+  def initialize(manifest, managed: false)
+    @managed = managed
     @tenant = manifest.fetch("tenant")
     @domain = manifest.fetch("domain")
     @owner_id = manifest.fetch("owner_id")
@@ -13,17 +14,17 @@ class LocalMailInventory
     raise Conflict unless /\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z/.match?(@tenant)
     raise Conflict unless /\A(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/.match?(@domain)
     raise Conflict unless @owner_id.is_a?(Integer) && @owner_id.positive?
-    raise Conflict unless @names.is_a?(Array) && @names.size.between?(1, 1000) && @names.uniq == @names
+    raise Conflict unless @names.is_a?(Array) && @names.size.between?(managed ? 0 : 1, 1000) && @names.uniq == @names
     raise Conflict unless @names.all? { |name| /\A(?=.{1,64}\z)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\z/.match?(name) }
   end
 
   def reconcile(dns: Postal::Config.dns)
     # SMTP consumes these names before ordinary route lookup.
     reserved = [dns.return_path_domain, dns.route_domain].map { |name| name.to_s.downcase }
-    raise Conflict if reserved.include?(@domain) || @domain.start_with?("#{dns.custom_return_path_prefix.to_s.downcase}.")
+    raise Conflict if @domain == HostedRecipient::DOMAIN || reserved.include?(@domain) || @domain.start_with?("#{dns.custom_return_path_prefix.to_s.downcase}.")
 
     binding = LocalMailBinding.transaction do
-      record = LocalMailBinding.find_or_create_by!(tenant: @tenant, domain: @domain)
+      record = LocalMailBinding.find_or_create_by!(tenant: @tenant, domain: @domain, managed: @managed)
       record.lock!
       raise Conflict if Domain.verified.where(name: @domain).where.not(id: record.domain_id).exists?
 
@@ -51,8 +52,27 @@ class LocalMailInventory
       binding.update!(domain_id: domain.id, smtp_endpoint_id: endpoint.id)
       report = { organization: server.organization.uuid, server: server.uuid, endpoint: endpoint.uuid,
                  verification: domain.dns_verification_string, spf: domain.spf_record,
-                 dkim_name: domain.dkim_record_name, dkim: domain.dkim_record }
+                 mx: dns.mx_records, dkim_name: domain.dkim_record_name, dkim: domain.dkim_record }
       next report.merge(status: "pending_dns") unless domain.verified? || domain.verify_with_dns
+
+      if @managed
+        raise Conflict unless domain.incoming? && endpoint.direct_local?
+        reconcile_routes(server, domain, endpoint)
+        @names.each do |name|
+          route = domain.routes.find_by!(name: name)
+          recipient = HostedRecipient.find_or_create_by!(tenant: @tenant, address: route.description.downcase, route_id: route.id) do |row|
+            row.mailbox = SecureRandom.uuid
+          end
+          raise Conflict unless recipient.persisted?
+        end
+        credential = if binding.credential_id
+                       server.credentials.find_by!(id: binding.credential_id, type: "API")
+                     else
+                       server.credentials.create!(type: "API", name: "Diesel Mail")
+                     end
+        binding.update!(credential_id: credential.id)
+        next report.merge(status: "ready", api_key: credential.key)
+      end
 
       approved = ENV.fetch("POSTAL_LOCAL_ROUTES", "").split(",")
       next report.merge(status: "pending_allowlist") unless @names.all? { |name| approved.include?("#{endpoint.uuid}=#{name}@#{@domain}") }
