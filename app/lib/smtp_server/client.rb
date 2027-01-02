@@ -362,7 +362,7 @@ module SMTPServer
           if route.server.suspended?
             increment_error_count("server-suspended")
             "535 Mail server has been suspended"
-          elsif route.mode == "Reject"
+          elsif route.mode == "Reject" || (tag && HostedRecipient.exists?(route_id: route.id))
             increment_error_count("route-rejected")
             "550 Route does not accept incoming messages"
           else
@@ -393,7 +393,7 @@ module SMTPServer
         if route.server.suspended?
           increment_error_count("server-suspended")
           "535 Mail server has been suspended"
-        elsif route.mode == "Reject"
+        elsif route.mode == "Reject" || (tag && HostedRecipient.exists?(route_id: route.id))
           increment_error_count("route-rejection")
           "550 Route does not accept incoming messages"
         else

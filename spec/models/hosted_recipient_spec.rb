@@ -24,6 +24,11 @@ RSpec.describe HostedRecipient do
     2.times { described_class.reconcile(**attributes, operation: 'activate') }
     route = domain.routes.reload.sole
     route.update!(spam_mode: "Mark")
+    client = SMTPServer::Client.new("192.0.2.1")
+    client.handle("HELO test.example.com")
+    client.handle("MAIL FROM: test@example.com")
+    expect(client.handle("RCPT TO: team+tag@dieselmail.app")).to start_with("550")
+    expect(client.handle("RCPT TO: team@dieselmail.app")).to eq("250 OK")
     expect(endpoint.delivery_options(route, 'team@dieselmail.app')).to include(direct: true)
     expect(endpoint.delivery_options(route, 'other@dieselmail.app')).to be_nil
   end
