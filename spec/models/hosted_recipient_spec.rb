@@ -10,8 +10,8 @@ RSpec.describe HostedRecipient do
   before do
     allow(ENV).to receive(:[]).and_call_original
     allow(ENV).to receive(:fetch).and_call_original
-    allow(ENV).to receive(:[]).with('DIESEL_MAIL_ENDPOINT').and_return(endpoint.uuid)
-    allow(ENV).to receive(:fetch).with('DIESEL_MAIL_ENDPOINT').and_return(endpoint.uuid)
+    allow(ENV).to receive(:[]).with('DIESEL_MAIL_ENDPOINT').and_return(endpoint.uuid.upcase)
+    allow(ENV).to receive(:fetch).with('DIESEL_MAIL_ENDPOINT').and_return(endpoint.uuid.upcase)
     domain
   end
 
@@ -43,7 +43,7 @@ RSpec.describe 'Hosted recipient authorization', type: :request do
     allow(ENV).to receive(:[]).and_call_original
     allow(ENV).to receive(:[]).with('DIESEL_MAIL_ROUTE_KEY').and_return(key)
     allow(ENV).to receive(:fetch).and_call_original
-    allow(ENV).to receive(:fetch).with('DIESEL_MAIL_ENDPOINT').and_return(endpoint.uuid)
+    allow(ENV).to receive(:fetch).with('DIESEL_MAIL_ENDPOINT').and_return(endpoint.uuid.upcase)
     path = '/diesel/hosted_recipients'
     data = { local: 'team', tenant: SecureRandom.uuid, mailbox: SecureRandom.uuid, operation: 'check' }
     post path, params: data, as: :json

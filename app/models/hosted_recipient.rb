@@ -22,7 +22,7 @@ class HostedRecipient < ApplicationRecord
   end
 
   def self.with_destination
-    endpoint = SMTPEndpoint.find_by!(uuid: ENV.fetch("DIESEL_MAIL_ENDPOINT"))
+    endpoint = SMTPEndpoint.find_by!(uuid: ENV.fetch("DIESEL_MAIL_ENDPOINT").downcase)
     domain = Domain.verified.where(name: DOMAIN).sole
     domain.with_lock do
       raise Conflict unless endpoint.direct_local? && endpoint.valid? && owns_domain?(endpoint, domain)
@@ -65,7 +65,7 @@ class HostedRecipient < ApplicationRecord
   end
 
   def self.allowed?(endpoint, route, recipient)
-    endpoint.direct_local? && endpoint.uuid.present? && endpoint.uuid == ENV["DIESEL_MAIL_ENDPOINT"] &&
+    endpoint.direct_local? && endpoint.uuid.present? && endpoint.uuid == ENV["DIESEL_MAIL_ENDPOINT"].to_s.downcase &&
       exact_route?(endpoint, route) && owns_domain?(endpoint, route.domain) && route.id.present? &&
       exists?(address: recipient.downcase, route_id: route.id)
   end
