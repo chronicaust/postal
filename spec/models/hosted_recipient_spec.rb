@@ -31,6 +31,8 @@ RSpec.describe HostedRecipient do
     expect(client.handle("RCPT TO: team@dieselmail.app")).to eq("250 OK")
     expect(endpoint.delivery_options(route, 'team@dieselmail.app')).to include(direct: true)
     expect(endpoint.delivery_options(route, 'other@dieselmail.app')).to be_nil
+    route.update!(name: "new", endpoint: create(:http_endpoint, server: endpoint.server))
+    expect(client.handle("RCPT TO: new+tag@dieselmail.app")).to eq("250 OK")
   end
 
   it 'preserves an existing recipient' do

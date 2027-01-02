@@ -64,6 +64,11 @@ class HostedRecipient < ApplicationRecord
       route.additional_route_endpoints.empty?
   end
 
+  def self.local_route?(route)
+    route.endpoint.is_a?(SMTPEndpoint) && route.endpoint.direct_local? &&
+      exists?(route_id: route.id, address: route.description.downcase)
+  end
+
   def self.allowed?(endpoint, route, recipient)
     endpoint.direct_local? && endpoint.uuid.present? && endpoint.uuid == ENV["DIESEL_MAIL_ENDPOINT"].to_s.downcase &&
       exact_route?(endpoint, route) && owns_domain?(endpoint, route.domain) && route.id.present? &&
