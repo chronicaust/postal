@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 Rails.application.routes.draw do
+  post "diesel/mail_domains" => "mail_domains#create"
   post "diesel/hosted_recipients" => "hosted_recipients#create"
 
   # Legacy API Routes
