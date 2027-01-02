@@ -20,6 +20,10 @@ RSpec.describe LocalMailInventory do
     route = domain.routes.find_by!(name: "team")
     expect(route.endpoint.delivery_options(route, "team@example.net")[:direct]).to be(true)
     expect(route.endpoint.delivery_options(route, "other@example.net")).to be_nil
+    route.destroy!
+    expect(inventory.reconcile).to eq(result)
+    replacement = domain.routes.find_by!(name: "team")
+    expect(replacement.endpoint.delivery_options(replacement, "team@example.net")[:direct]).to be(true)
     other = described_class.new(fields.merge("tenant" => SecureRandom.uuid), managed: true)
     expect { other.reconcile }.to raise_error(ActiveRecord::RecordNotUnique)
   end
