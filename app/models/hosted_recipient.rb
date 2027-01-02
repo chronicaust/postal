@@ -61,7 +61,7 @@ class HostedRecipient < ApplicationRecord
 
   def self.exact_route?(endpoint, route)
     route.endpoint == endpoint && route.mode == "Endpoint" && route.server == endpoint.server &&
-      route.spam_mode == "Quarantine" && route.additional_route_endpoints.empty?
+      route.additional_route_endpoints.empty?
   end
 
   def self.allowed?(endpoint, route, recipient)

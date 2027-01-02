@@ -23,6 +23,7 @@ RSpec.describe HostedRecipient do
     end.to raise_error(HostedRecipient::Conflict)
     2.times { described_class.reconcile(**attributes, operation: 'activate') }
     route = domain.routes.reload.sole
+    route.update!(spam_mode: "Mark")
     expect(endpoint.delivery_options(route, 'team@dieselmail.app')).to include(direct: true)
     expect(endpoint.delivery_options(route, 'other@dieselmail.app')).to be_nil
   end
