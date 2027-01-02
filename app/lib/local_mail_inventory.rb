@@ -60,10 +60,13 @@ class LocalMailInventory
         reconcile_routes(server, domain, endpoint)
         @names.each do |name|
           route = domain.routes.find_by!(name: name)
-          recipient = HostedRecipient.find_or_create_by!(tenant: @tenant, address: route.description.downcase, route_id: route.id) do |row|
-            row.mailbox = SecureRandom.uuid
+          recipient = HostedRecipient.find_or_initialize_by(tenant: @tenant, address: route.description.downcase)
+          if recipient.new_record?
+            recipient.mailbox = SecureRandom.uuid
+          elsif recipient.route_id != route.id && Route.exists?(id: recipient.route_id)
+            raise Conflict
           end
-          raise Conflict unless recipient.persisted?
+          recipient.update!(route_id: route.id)
         end
         credential = if binding.credential_id
                        server.credentials.find_by!(id: binding.credential_id, type: "API")
